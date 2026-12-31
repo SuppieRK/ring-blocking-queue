@@ -1,0 +1,33 @@
+name: Bug report
+description: Report behavior that differs from the documentation or the BlockingQueue contract.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Report vulnerabilities [privately](https://github.com/SuppieRK/ring-blocking-queue/security/advisories/new). Remove passwords and personal data from code and logs."
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Add a small example or test. For a problem between threads, give the number of producers and consumers and how often it happens.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Name the commit, the Java version and vendor, the operating system and the number of processors.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs
+      description: Add stack traces or a thread dump if you have them.

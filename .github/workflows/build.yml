@@ -1,0 +1,101 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Separate runners keep the stress tests and models from slowing down the other tests.
+  build:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # Sonar exchanges the identity of this job for a short-lived token.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Leaves out the other parts and everything that compiles the benchmarks.
+          - part: build
+            tasks: >-
+              build jacocoTestReport -x jcstress -x tlc
+              -x verifyMicrobenchmarksHarness -x verifyConstructorFieldsMicrobenchmarks
+              -x checkstyleMicrobenchmarks -x checkstyleMicrobenchmarksJavaRules
+          - part: jcstress
+            tasks: verifyJcstressHarness jcstress
+          - part: models
+            tasks: tlc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ matrix.part == 'build' && '0' || '1' }} # Sonar needs the history.
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Cache Gradle and Sonar packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.sonar/cache
+          key: ${{ runner.os }}-${{ matrix.part }}-${{ hashFiles('**/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-${{ matrix.part }}-
+
+      - name: Verify
+        run: ./gradlew ${{ matrix.tasks }} --console=plain
+
+      # Forks and Dependabot cannot get a Sonar token.
+      - name: Sign in to Sonar
+        id: sonar
+        if: >-
+          matrix.part == 'build' && (github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+
+      - name: Analyze and require the quality gate
+        if: steps.sonar.outcome == 'success'
+        run: ./gradlew sonar -Dsonar.qualitygate.wait=true --console=plain
+
+      - name: Require zero Sonar issues
+        if: steps.sonar.outcome == 'success'
+        env:
+          PROJECT: ${{ steps.sonar.outputs.project-key }}
+          TARGET: ${{ github.event_name == 'pull_request' && format('pullRequest={0}', github.event.number) || format('branch={0}', github.ref_name) }}
+        run: |
+          count() {
+            curl --fail --silent --show-error --retry 3 --get "https://sonarcloud.io/api/$1" \
+              --data-urlencode "$TARGET" --data-urlencode "$2=$PROJECT" --data "$3&ps=1" | jq --exit-status '.paging.total'
+          }
+
+          issues=$(count issues/search componentKeys 'issueStatuses=OPEN,CONFIRMED')
+          accepted=$(count issues/search componentKeys 'issueStatuses=ACCEPTED')
+          hotspots=$(count hotspots/search projectKey 'status=TO_REVIEW')
+
+          echo "Open issues: $issues, accepted issues: $accepted, hotspots to review: $hotspots" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$issues" -eq 0 && test "$accepted" -eq 0 && test "$hotspots" -eq 0
+
+      - name: Keep the reports of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-${{ matrix.part }}
+          path: |
+            build/reports/
+            build/test-results/
+            build/jcstress/
+            build/tlc/*/tlc.log

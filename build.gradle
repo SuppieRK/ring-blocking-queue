@@ -1,0 +1,271 @@
+import io.github.suppierk.build.GoogleTextBlockFormatting
+import io.github.suppierk.build.StatementSpacingCheck
+
+buildscript {
+	dependencies {
+		classpath 'io.github.suppierk:concurrent-queue-research-build-logic'
+	}
+}
+
+plugins {
+	id 'java'
+	id 'checkstyle'
+	id 'jacoco'
+	id 'com.diffplug.spotless' version '8.12.0'
+	id 'io.morethan.jmhreport' version '0.9.6'
+	id 'org.sonarqube' version '7.6.0.18749'
+}
+
+group = 'io.github.suppierk'
+version = '1.0-SNAPSHOT'
+
+repositories { mavenCentral() }
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+
+apply from: 'build-logic/constructor-fields.gradle'
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = 21
+	if (name != 'compileMicrobenchmarksJava' && name != 'compileJcstressJava') {
+		options.compilerArgs.add('-proc:none')
+	}
+}
+
+checkstyle {
+	toolVersion = '14.4.0'
+	maxWarnings = 0
+}
+
+sourceSets {
+	microbenchmarks
+	jcstress
+}
+
+testing {
+	suites {
+		test { useJUnitJupiter('5.14.4') }
+		lincheck(JvmTestSuite) {
+			useJUnitJupiter('5.14.4')
+			dependencies {
+				implementation project()
+			}
+		}
+		policyTest(JvmTestSuite) {
+			useJUnitJupiter('5.14.4')
+			sources.java.srcDirs = ['config/checkstyle/tests']
+			dependencies {
+				implementation "com.puppycrawl.tools:checkstyle:${project.checkstyle.toolVersion}"
+				implementation 'io.github.suppierk:concurrent-queue-research-build-logic'
+			}
+		}
+	}
+}
+
+tasks.named('policyTest') {
+	inputs.files(fileTree('config/checkstyle') { include '*.xml' })
+	inputs.files(sourceSets.test.allJava)
+}
+
+// Sonar needs the coverage of the unit tests. The agent would distort the Lincheck runs.
+['lincheck', 'policyTest'].each { name ->
+	tasks.named(name) { jacoco.enabled = false }
+}
+
+tasks.named('jacocoTestReport') {
+	reports { xml.required = true }
+}
+
+sonar {
+	properties {
+		property 'sonar.projectKey', 'SuppieRK_ring-blocking-queue'
+		property 'sonar.organization', 'suppierk'
+	}
+}
+
+dependencies {
+	compileOnly 'org.jspecify:jspecify:1.0.1'
+
+	// Guava testlib generates JUnit 3 suites. The Vintage engine runs them with the other unit tests.
+	testImplementation 'com.google.guava:guava-testlib:33.5.0-jre'
+	testRuntimeOnly 'org.junit.vintage:junit-vintage-engine:5.14.4'
+	lincheckImplementation 'org.jetbrains.kotlinx:lincheck-jvm:2.39'
+
+	jcstressImplementation sourceSets.main.output
+	jcstressImplementation 'org.openjdk.jcstress:jcstress-core:0.16'
+	jcstressAnnotationProcessor 'org.openjdk.jcstress:jcstress-core:0.16'
+
+	microbenchmarksImplementation sourceSets.main.output
+	microbenchmarksImplementation 'org.eclipse.jetty:jetty-util:12.1.16'
+	microbenchmarksImplementation 'org.openjdk.jol:jol-core:0.17'
+	microbenchmarksImplementation 'org.openjdk.jmh:jmh-core:1.37'
+	microbenchmarksAnnotationProcessor 'org.openjdk.jmh:jmh-generator-annprocess:1.37'
+
+	checkstyle "com.puppycrawl.tools:checkstyle:${checkstyle.toolVersion}"
+	checkstyle 'io.github.suppierk:concurrent-queue-research-build-logic'
+}
+
+spotless {
+	groovyGradle {
+		target '*.gradle', 'build-logic/*.gradle'
+		greclipse()
+	}
+	java {
+		target 'src/*/java/**/*.java', 'build-logic/src/**/*.java', 'config/checkstyle/tests/**/*.java'
+		googleJavaFormat()
+		bumpThisNumberIfACustomStepChanges(5)
+		custom 'statement spacing', { String source ->
+			StatementSpacingCheck.format(source)
+		}
+		custom 'Google text block indentation', { String source ->
+			GoogleTextBlockFormatting.format(source)
+		}
+	}
+}
+
+sourceSets.configureEach { sourceSet ->
+	def javaRules = tasks.register("checkstyle${sourceSet.name.capitalize()}JavaRules", Checkstyle) {
+		source sourceSet.allJava
+		classpath = sourceSet.output + sourceSet.compileClasspath
+		configFile = file(sourceSet.name == 'main' ? 'config/checkstyle/java.xml' : 'config/checkstyle/java-test.xml')
+	}
+
+	tasks.named("checkstyle${sourceSet.name.capitalize()}") { dependsOn javaRules }
+}
+
+def buildLogic = fileTree('build-logic/src/main/java') { include '**/*.java' }
+
+def checkstyleBuildLogic = tasks.register('checkstyleBuildLogic', Checkstyle) {
+	source buildLogic
+	classpath = files()
+	configFile = file('config/checkstyle/java.xml')
+}
+
+def googleProfile = resources.text.fromArchiveEntry(configurations.checkstyle.filter {
+	it.name == "checkstyle-${checkstyle.toolVersion}.jar"
+}, 'google_checks.xml', 'UTF-8')
+
+def checkstyleGoogle = tasks.register('checkstyleGoogle', Checkstyle) {
+	group = 'verification'
+	description = 'Checks Java sources with the Google profile bundled with Checkstyle.'
+	source sourceSets.collect { it.allJava }, buildLogic
+	classpath = files()
+	config = googleProfile
+	def harnessRules = file('config/checkstyle/harness-suppressions.xml')
+	inputs.file(harnessRules)
+	configProperties = [
+		'org.checkstyle.google.severity': 'error',
+		'org.checkstyle.google.suppressionfilter.config': harnessRules.absolutePath
+	]
+}
+
+def java21 = javaToolchains.launcherFor(java.toolchain)
+
+tasks.register('footprint', JavaExec) {
+	group = 'benchmark'
+	description = 'Compare reachable queue graphs before filling, at depth and after draining.'
+	javaLauncher = java21
+	classpath = sourceSets.microbenchmarks.runtimeClasspath
+	mainClass = 'io.github.suppierk.research.baseline.QueueGraph'
+	jvmArgs '-Xmx1g', '-Djol.magicFieldOffset=true', '-Djdk.attach.allowAttachSelf=true', '-XX:+EnableDynamicAgentLoading'
+}
+
+tasks.register('jmh', JavaExec) {
+	group = 'benchmark'
+	description = 'Run queue benchmarks with JMH. Select a workload with --args.'
+	javaLauncher = java21
+	classpath = sourceSets.microbenchmarks.runtimeClasspath
+	mainClass = 'org.openjdk.jmh.Main'
+	args '-foe', 'true', '-prof', 'gc'
+	// JMH writes the results for jmhReport only if this directory exists.
+	doFirst { file('build/jmh').mkdirs() }
+}
+
+jmhReport {
+	jmhResultPath = file('build/jmh/results.json')
+	jmhReportOutput = file('build/jmh')
+}
+
+tasks.register('jcstress', JavaExec) {
+	group = 'verification'
+	description = 'Run a short OpenJDK jcstress profile. Override with --args.'
+	javaLauncher = java21
+	// The jcstress VM probe walks every classpath directory, including absent resources.
+	dependsOn tasks.named('jcstressClasses')
+	classpath = sourceSets.jcstress.runtimeClasspath.filter { it.exists() }
+	mainClass = 'org.openjdk.jcstress.Main'
+	def directory = layout.buildDirectory.dir('jcstress')
+	workingDir directory
+	doFirst { directory.get().asFile.mkdirs() }
+	args '-m', 'quick', '-iters', '2', '-time', '150', '-f', '1', '-c', '4', '-af', 'NONE'
+}
+
+// TLC is not on Maven Central. The copy in lib is the build of 2026-12-24, revision cc8aa01, from
+// https://github.com/tlaplus/tlaplus/releases.
+def tlaTools = file('lib/tla2tools.jar')
+def tlc = tasks.register('tlc') {
+	group = 'verification'
+	description = 'Check the TLA+ models. Models whose names start with Fault must fail.'
+}
+
+fileTree('src/tla') { include '*.cfg' }.each { model ->
+	def name = model.name - '.cfg'
+	def spec = name.contains('Removal') ? 'RingRemoval.tla' : name.contains('Unlink') ? 'RingChain.tla' : name.contains('Arrays') || name in [
+		'FaultNoSeal',
+		'FaultNoFollowCheck'
+	] ? 'RingArrays.tla' : 'RingWake.tla'
+	// TLC exits with 12 when it finds a violated invariant.
+	def expected = name.startsWith('Fault') ? 12 : 0
+	def directory = layout.buildDirectory.dir("tlc/$name").get().asFile
+	def log = new File(directory, 'tlc.log')
+	def run = tasks.register("tlc$name", JavaExec) {
+		description = "Check $name with $spec."
+		javaLauncher = java21
+		inputs.files(model, file("src/tla/$spec"), tlaTools)
+		outputs.file(log)
+		classpath = files(tlaTools)
+		mainClass = 'tlc2.TLC'
+		workingDir = file('src/tla')
+		jvmArgs '-XX:+UseParallelGC', '-Xmx4g'
+		args '-noGenerateSpecTE', '-workers', 'auto', '-metadir', directory, '-config', model.name, spec
+		ignoreExitValue = true
+		doFirst {
+			directory.mkdirs()
+			standardOutput = new FileOutputStream(log)
+		}
+		doLast {
+			standardOutput.close()
+			def exit = executionResult.get().exitValue
+			if (exit != expected) {
+				throw new GradleException("TLC returned $exit instead of $expected for $name. See $log")
+			}
+		}
+	}
+
+	// The two largest models take a few minutes each. Run them with tlcLimit and tlcSenderPair.
+	if (!(name in ['Limit', 'SenderPair'])) {
+		tlc.configure { dependsOn run }
+	}
+}
+
+// Fails when an annotation processor did not register its tests or benchmarks.
+def harnesses = [microbenchmarks: 'BenchmarkList', jcstress: 'TestList'].collect { name, listName ->
+	tasks.register("verify${name.capitalize()}Harness") {
+		group = 'verification'
+		description = "Check that $listName names the classes of $name."
+		dependsOn tasks.named("${name}Classes")
+		def list = sourceSets[name].output.classesDirs.singleFile.toPath().resolve("META-INF/$listName")
+		inputs.file(list)
+		doLast {
+			if (!list.getText('UTF-8').contains('io.github.suppierk.research.')) {
+				throw new GradleException("Missing queue entries in $list")
+			}
+		}
+	}
+}
+
+tasks.named('check') {
+	dependsOn harnesses, tasks.named('jcstress'), tlc
+	dependsOn testing.suites.lincheck, testing.suites.policyTest, checkstyleBuildLogic, checkstyleGoogle
+}

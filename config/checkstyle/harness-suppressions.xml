@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<suppressions>
+    <!-- These runners require public entry points. The test-source policy forbids Javadoc. -->
+    <suppress files="[/\\]src[/\\](lincheck|jcstress|microbenchmarks)[/\\]java[/\\]"
+              checks="MissingJavadoc(Type|Method)Check$"/>
+    <!-- JUnit Vintage calls the public suite method of this class. -->
+    <suppress files="[/\\]src[/\\]test[/\\]java[/\\].*GuavaTest\.java$"
+              checks="MissingJavadoc(Type|Method)Check$"/>
+</suppressions>
