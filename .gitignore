@@ -60,6 +60,7 @@ CONTEXT.md
 
 ### Local measurements ###
 /benchmark-results/
+/benchmark-run/
 /site/node_modules/
 /site/dist/
 /site/.astro/
