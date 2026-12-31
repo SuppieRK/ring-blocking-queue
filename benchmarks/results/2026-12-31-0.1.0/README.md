@@ -1,6 +1,6 @@
-# Results for 0.1.0
+# Results for 0.1.0, 31 December 2026
 
-Measured on 31 December 2026 with the library from Maven Central, on a rented Google Cloud `c4-standard-16`: Intel Emerald Rapids, 8 cores with 16 threads, Ubuntu 24.04, OpenJDK 21.0.13.1, G1 with a 512 MB heap.
+Measured with the library from Maven Central, on a rented Google Cloud `c4-standard-16`: Intel Emerald Rapids, 8 cores with 16 threads, Ubuntu 24.04, OpenJDK 21.0.13.1, G1 with a 512 MB heap.
 
 - **20 rounds.** Every round measured each case once with each queue, in a new random order. Each measurement used a fresh JVM, five seconds of warmup and five measured intervals of one second.
 - **540 measurements.** None failed and none is left out.
