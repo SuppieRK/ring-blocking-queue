@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+	"-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+	"https://checkstyle.org/dtds/configuration_1_3.dtd">
+<module name="Checker">
+	<property name="charset" value="UTF-8"/>
+	<property name="severity" value="error"/>
+	<module name="TreeWalker">
+		<!-- Explicit configuration beans expose field defaults for JavaBean configuration binding. -->
+		<module name="MatchXpath">
+			<property name="query" value="//VARIABLE_DEF[parent::OBJBLOCK[not(parent::INTERFACE_DEF or parent::ANNOTATION_DEF)]][not(MODIFIERS/LITERAL_STATIC)][ASSIGN][not(parent::OBJBLOCK/parent::CLASS_DEF[IDENT[@text='Options' or @text='CorsPolicy' or @text='Csrf']][parent::COMPILATION_UNIT[PACKAGE_DEF/DOT[IDENT[@text='shoostr']]/DOT[IDENT[@text='suppierk']]/DOT[IDENT[1][@text='io']][IDENT[2][@text='github']]]] or parent::OBJBLOCK/parent::CLASS_DEF[IDENT[@text='McpSessionLimits']][parent::COMPILATION_UNIT[PACKAGE_DEF/DOT[IDENT[@text='mcp']]/DOT[IDENT[@text='shoostr']]/DOT[IDENT[@text='suppierk']]/DOT[IDENT[1][@text='io']][IDENT[2][@text='github']]]])] | //INSTANCE_INIT"/>
+			<message key="matchxpath.match" value="Initialize instance fields in a constructor, not at declaration or in an instance initializer block."/>
+		</module>
+		<module name="MissingJavadocType">
+			<property name="scope" value="anoninner"/>
+			<property name="skipAnnotations" value=""/>
+		</module>
+		<module name="MissingJavadocMethod">
+			<property name="scope" value="anoninner"/>
+			<property name="allowedAnnotations" value=""/>
+		</module>
+		<module name="JavadocMethod">
+			<property name="accessModifiers" value="public, protected, package, private"/>
+			<property name="allowedAnnotations" value=""/>
+			<property name="validateThrows" value="true"/>
+		</module>
+		<module name="MatchXpath">
+			<property name="id" value="qualifiedAnnotation"/>
+			<property name="query" value="//ANNOTATION/DOT[descendant::IDENT[matches(@text, '^[a-z]')]]"/>
+			<message key="matchxpath.match" value="Import the annotation type instead of using its fully qualified name."/>
+		</module>
+		<module name="io.github.suppierk.build.StatementSpacingCheck"/>
+		<module name="io.github.suppierk.build.ConstantComparisonCheck"/>
+		<module name="NeedBraces">
+			<property name="tokens" value="LITERAL_IF, LITERAL_ELSE"/>
+			<property name="allowSingleLineStatement" value="false"/>
+		</module>
+		<module name="EqualsHashCode"/>
+		<module name="AvoidDoubleBraceInitialization"/>
+		<module name="EmptyCatchBlock">
+			<property name="commentFormat" value="\w+"/>
+		</module>
+		<module name="FallThrough"/>
+		<module name="StringLiteralEquality"/>
+		<module name="EmptyStatement"/>
+		<module name="RedundantImport"/>
+		<module name="UnnecessaryFullyQualifiedType"/>
+		<module name="AvoidStarImport"/>
+		<module name="UnusedImports"/>
+	</module>
+</module>

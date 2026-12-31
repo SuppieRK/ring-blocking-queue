@@ -1,0 +1,60 @@
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  actions: read # Finds the build of the tagged content.
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    name: Publish to Maven Central
+    if: github.repository == 'SuppieRK/ring-blocking-queue'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Maven Central never lets a version be changed or removed.
+      - name: Require the declared version and a successful build on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in gradle.properties."
+            exit 1
+          fi
+
+          # Changes to Markdown files alone start no build, so compare everything else.
+          for commit in $(gh run list --workflow build.yml --branch main --status success \
+              --json event,headSha --jq '.[] | select(.event != "pull_request") | .headSha'); do
+            if git fetch --quiet --depth=1 origin "$commit" &&
+              git diff --quiet "$commit" HEAD -- . ':(exclude,glob)**/*.md'; then
+              echo "Built successfully as $commit."
+              exit 0
+            fi
+          done
+
+          echo "::error::No successful build on main matches $GITHUB_SHA. Wait for it, then run this job again."
+          exit 1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Publish
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.ORG_GRADLE_PROJECT_MAVENCENTRALUSERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.ORG_GRADLE_PROJECT_MAVENCENTRALPASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.ORG_GRADLE_PROJECT_SIGNINGINMEMORYKEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.ORG_GRADLE_PROJECT_SIGNINGINMEMORYKEYPASSWORD }}
+        run: ./gradlew publishToMavenCentral --console=plain
