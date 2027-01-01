@@ -47,6 +47,7 @@ checkstyle {
 sourceSets {
 	microbenchmarks
 	jcstress
+	soak
 }
 
 testing {
@@ -101,6 +102,11 @@ dependencies {
 	jcstressImplementation sourceSets.main.output
 	jcstressImplementation 'org.openjdk.jcstress:jcstress-core:0.16'
 	jcstressAnnotationProcessor 'org.openjdk.jcstress:jcstress-core:0.16'
+
+	soakImplementation sourceSets.main.output
+	soakImplementation 'org.eclipse.jetty:jetty-util:12.1.16'
+	// The task soakFaults compiles changed copies of the queue.
+	soakRuntimeOnly 'org.jspecify:jspecify:1.0.1'
 
 	microbenchmarksImplementation sourceSets.main.output
 	microbenchmarksImplementation 'org.eclipse.jetty:jetty-util:12.1.16'
@@ -205,6 +211,24 @@ tasks.register('jcstress', JavaExec) {
 	workingDir directory
 	doFirst { directory.get().asFile.mkdirs() }
 	args '-m', 'quick', '-iters', '2', '-time', '150', '-f', '1', '-c', '4', '-af', 'NONE'
+}
+
+tasks.register('soak', JavaExec) {
+	group = 'verification'
+	description = 'Run the queue under changing load and watch for stalls. Set the duration with --args.'
+	javaLauncher = java21
+	classpath = sourceSets.soak.runtimeClasspath
+	mainClass = 'io.github.suppierk.concurrent.Soak'
+	jvmArgs '-Xms1g', '-Xmx1g', '-XX:+ExitOnOutOfMemoryError'
+}
+
+tasks.register('soakFaults', JavaExec) {
+	group = 'verification'
+	description = 'Check that the soak test detects deliberately broken copies of the queue.'
+	javaLauncher = java21
+	classpath = sourceSets.soak.runtimeClasspath
+	mainClass = 'io.github.suppierk.concurrent.SoakFaults'
+	args file('src/main/java/io/github/suppierk/concurrent/RingBlockingQueue.java'), file('build/soak-faults')
 }
 
 // TLC is not on Maven Central. The copy in lib is the build of 2026-12-24, revision cc8aa01, from
