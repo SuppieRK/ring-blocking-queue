@@ -25,9 +25,31 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities 
 | The order of reads and writes between threads | `./gradlew jcstress` and a test in `src/jcstress` |
 | Waking, growing, shrinking or removal | `./gradlew tlc`, after you update the model in `src/tla` |
 | Wake-up rules | `./gradlew tlcLimit tlcSenderPair`, the two largest models. The normal build leaves them out. |
+| Waiting, waking, growing or shrinking, before a release | [The soak test](#run-the-soak-test) for several hours |
 | Speed or memory | [An experiment](#add-an-experiment) |
 
 The [models](src/tla) run with TLC, the TLA+ model checker. It is not on Maven Central, so the repository contains [`lib/tla2tools.jar`](lib/tla2tools.jar) from the [TLA+ releases](https://github.com/tlaplus/tlaplus/releases). The variants named `Fault` contain a deliberate error and must fail.
+
+## Run the soak test
+
+The soak test uses the queue for hours under changing load, mostly as the job queue of Jetty's `QueuedThreadPool`. It fails at the first lost, repeated or overtaken job, at a job that waits while workers sleep, and if memory or CPU use stay high while the queue is idle. It is not part of the build.
+
+```sh
+./gradlew soak --args='minutes=240 seed=42'
+```
+
+| Option | Meaning |
+|---|---|
+| `minutes` | Duration. The default is 5. The last cycle of about a minute is completed. |
+| `seed` | Repeats sizes and planned times. The log shows the seed. The order in which threads run still differs. |
+| `cycle` | Number of the first cycle. Use it with the seed from a log to start with the cycle that failed. |
+| `phase` | Mean seconds of each of the four load phases. The default is 8. |
+| `queue` | `event-ring`, or `jetty` for a control run with Jetty's own queue. Run the control for any failure before you blame the queue. |
+| `out` | Directory for the results. The default is `build/soak`. |
+
+`progress.log` gets a line after every cycle, and `summary.txt` contains the totals so far. After a failure the test stops, and `failure.txt` holds the state of the queue and a thread dump. Keep the computer awake. To leave some processors free, start Gradle with `taskset -c 0-7` on Linux or `start /affinity FF` on Windows, and add `--no-daemon`.
+
+`./gradlew soakFaults` checks the test itself. It runs the soak test with deliberately broken copies of the queue, each of which must fail. This takes a few minutes. Add a fault there when you add a check.
 
 ## Continuous integration
 
