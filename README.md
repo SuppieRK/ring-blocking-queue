@@ -43,20 +43,20 @@ You need Java 21 or later.
 <dependency>
   <groupId>io.github.suppierk</groupId>
   <artifactId>ring-blocking-queue</artifactId>
-  <version>0.1.0</version>
+  <version>1.0.0</version>
 </dependency>
 ```
 
 **Gradle**
 
 ```groovy
-implementation 'io.github.suppierk:ring-blocking-queue:0.1.0'
+implementation 'io.github.suppierk:ring-blocking-queue:1.0.0'
 ```
 
 **Gradle Kotlin**
 
 ```kotlin
-implementation("io.github.suppierk:ring-blocking-queue:0.1.0")
+implementation("io.github.suppierk:ring-blocking-queue:1.0.0")
 ```
 
 ## Use it
