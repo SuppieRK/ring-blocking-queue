@@ -107,7 +107,15 @@ If you know the usual size of your backlog, pass it to the constructor. It is a 
 
 ## Performance
 
-Six workloads on a 16-thread cloud machine, each measured in 20 rounds. The boxes show how much the rounds differed.
+Six workloads, each measured in 20 rounds. The boxes show how much the rounds differed.
+
+| | |
+|---|---|
+| Machine | Google Cloud `c4-standard-16` |
+| Processor | Intel Xeon Platinum 8581C (Emerald Rapids) at 2.3 GHz, 8 cores with 16 threads |
+| Memory | 60 GB |
+| System | Ubuntu 24.04.5, Linux 7.0.0-1022-gcp |
+| Java | OpenJDK 21.0.13.1, G1 with a 512 MB heap |
 
 ### Speed
 
