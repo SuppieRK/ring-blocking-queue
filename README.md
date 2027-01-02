@@ -107,22 +107,62 @@ If you know the usual size of your backlog, pass it to the constructor. It is a 
 
 ## Performance
 
-Millions of jobs per second on a 16-thread cloud machine. Higher is better, and the fastest queue is bold:
+Six workloads, each measured in 20 rounds. The boxes show how much the rounds differed.
 
-| Workload | `RingBlockingQueue` | `LinkedBlockingQueue` | `LinkedTransferQueue` | `ArrayBlockingQueue` | Jetty `BlockingArrayQueue` |
-|---|---|---|---|---|---|
-| Pool, single jobs | **1.22** | 0.33 | 0.69 | – | 0.32 |
-| Pool, single jobs with work | **1.07** | 0.33 | 0.66 | – | 0.33 |
-| Pool, bursts of 50 jobs | **4.34** | 3.83 | 1.42 | – | 4.14 |
-| 8 producers, 8 consumers | **6.35** | 4.03 | 4.69 | 4.74 | 5.24 |
-| 8 producers, 8 consumers with work | 3.17 | 1.71 | **5.01** | 1.71 | 1.90 |
-| 1 producer, 1 consumer | **5.00** | 3.49 | 4.29 | 4.24 | **4.77** (tie) |
+| | |
+|---|---|
+| Machine | Google Cloud `c4-standard-16` |
+| Processor | Intel Xeon Platinum 8581C (Emerald Rapids) at 2.3 GHz, 8 cores with 16 threads |
+| Memory | 60 GB |
+| System | Ubuntu 24.04.5, Linux 7.0.0-1022-gcp |
+| Java | OpenJDK 21.0.13.1, G1 with a 512 MB heap |
 
-- **Fewer slow jobs.** In the pool with single jobs, 99% were submitted and finished within 27 µs. `LinkedTransferQueue` was about equal at 26 µs. `LinkedBlockingQueue` and Jetty’s queue needed more than 420 µs.
-- **Less garbage.** Without a pool, the linked queues allocated 24 to 33 bytes per job. `RingBlockingQueue` stayed below 5, including what the benchmark itself allocates.
-- **It isn’t free.** In bursts it used 27% more processor time per job than `LinkedBlockingQueue` and 37% more than Jetty’s queue.
+### Speed
 
-These are medians of 20 rounds on one machine. The pool is Jetty’s `QueuedThreadPool` with 64 workers and 8 submitting threads for every queue. It needs an unbounded queue, which rules out `ArrayBlockingQueue`. Your hardware and jobs will give other numbers, so [run the benchmarks](CONTRIBUTING.md#run-the-benchmarks) yourself. [All results, the method and the raw data](benchmarks/results/2026-12-31-0.1.0/README.md) are in the repository.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/results/2026-12-31-0.1.0/charts/throughput-dark.svg">
+  <img alt="Box plots of jobs per second in six workloads. RingBlockingQueue has the highest median in five. LinkedTransferQueue is faster with 8 producers, 8 consumers and work." src="benchmarks/results/2026-12-31-0.1.0/charts/throughput-light.svg">
+</picture>
+
+`RingBlockingQueue` was the fastest in four workloads. With one producer and one consumer it tied with Jetty’s `BlockingArrayQueue`. With 8 producers, 8 consumers and work, `LinkedTransferQueue` was 1.6 times as fast.
+
+### Slow jobs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/results/2026-12-31-0.1.0/charts/latency-dark.svg">
+  <img alt="Box plots of 99th percentile latency in six workloads. With single jobs in a pool, RingBlockingQueue and LinkedTransferQueue stay near 26 microseconds and the other queues exceed 420." src="benchmarks/results/2026-12-31-0.1.0/charts/latency-light.svg">
+</picture>
+
+In a pool, this is the time to submit a batch of jobs and wait until all of them are done. Otherwise it is the time to insert one element, where `LinkedTransferQueue` had the fewest slow cases.
+
+### Processor time
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/results/2026-12-31-0.1.0/charts/cpu-dark.svg">
+  <img alt="Box plots of processor time per job in six workloads. LinkedTransferQueue uses the most in five. In a pool, RingBlockingQueue uses more than LinkedBlockingQueue and Jetty." src="benchmarks/results/2026-12-31-0.1.0/charts/cpu-light.svg">
+</picture>
+
+Speed isn’t free. In bursts `RingBlockingQueue` used 27% more processor time per job than `LinkedBlockingQueue` and 37% more than Jetty’s queue.
+
+### Memory
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/results/2026-12-31-0.1.0/charts/allocation-dark.svg">
+  <img alt="Box plots of bytes allocated per job in six workloads. Without a pool, the linked queues allocate 24 to 33 bytes and the array queues stay below 6." src="benchmarks/results/2026-12-31-0.1.0/charts/allocation-light.svg">
+</picture>
+
+The numbers include what the benchmark itself allocates. Without a pool, the linked queues allocated 24 to 33 bytes per job and `RingBlockingQueue` stayed below 5.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/results/2026-12-31-0.1.0/charts/retained-dark.svg">
+  <img alt="Bar charts of the memory one queue holds. With 16,000 elements RingBlockingQueue holds 156 kilobytes, LinkedBlockingQueue 384 and LinkedTransferQueue 512. After a wait RingBlockingQueue is back at 3." src="benchmarks/results/2026-12-31-0.1.0/charts/retained-light.svg">
+</picture>
+
+With 16,000 elements, `RingBlockingQueue` held less than half as much memory as the linked queues, but twice as much as Jetty’s queue. It kept about half of that after the elements were gone, and returned to its initial size once a consumer had waited for more.
+
+### About these numbers
+
+They come from one machine and version 0.1.0, which has the same library code as 1.0.0. The pool is Jetty’s `QueuedThreadPool` with 64 workers and 8 submitting threads for every queue. It needs an unbounded queue, which rules out `ArrayBlockingQueue`. Your hardware and jobs will give other numbers, so [run the benchmarks](CONTRIBUTING.md#run-the-benchmarks) yourself. [All results, the method and the raw data](benchmarks/results/2026-12-31-0.1.0/README.md) are in the repository.
 
 ## When to choose something else
 

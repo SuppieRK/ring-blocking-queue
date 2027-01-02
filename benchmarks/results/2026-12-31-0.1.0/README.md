@@ -25,6 +25,36 @@ The pool is Jetty’s `QueuedThreadPool` for every queue. It needs an unbounded 
 | [`environment.json`](environment.json) | Machine, Linux, Java, library versions and benchmark arguments |
 | [`memory.csv`](memory.csv) | Queue, number of elements, bytes with these elements, bytes after removing them. `D5.idle` is the size after a consumer has waited for six seconds. |
 | [`run.py`](run.py), [`summary.py`](summary.py) | The scripts that measured and that calculated the tables below. `run.py` expects the JARs from `environment.json` in a folder named `lib`. |
+| [`charts.py`](charts.py), [`charts`](charts) | The script that draws the charts, and the charts in a light and a dark version. It needs matplotlib. |
+
+## Charts
+
+The box is the middle half of the 20 rounds, the line in it is the median, and the whiskers reach to the lowest and the highest round. Nothing is left out as an outlier. The size of a queue was measured once, so that chart has no boxes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/throughput-dark.svg">
+  <img alt="Box plots of jobs per second in six workloads. RingBlockingQueue has the highest median in five. LinkedTransferQueue is faster with 8 producers, 8 consumers and work." src="charts/throughput-light.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/latency-dark.svg">
+  <img alt="Box plots of 99th percentile latency in six workloads. With single jobs in a pool, RingBlockingQueue and LinkedTransferQueue stay near 26 microseconds and the other queues exceed 420." src="charts/latency-light.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/cpu-dark.svg">
+  <img alt="Box plots of processor time per job in six workloads. LinkedTransferQueue uses the most in five. In a pool, RingBlockingQueue uses more than LinkedBlockingQueue and Jetty." src="charts/cpu-light.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/allocation-dark.svg">
+  <img alt="Box plots of bytes allocated per job in six workloads. Without a pool, the linked queues allocate 24 to 33 bytes and the array queues stay below 6." src="charts/allocation-light.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/retained-dark.svg">
+  <img alt="Bar charts of the memory one queue holds. With 16,000 elements RingBlockingQueue holds 156 kilobytes, LinkedBlockingQueue 384 and LinkedTransferQueue 512. After a wait RingBlockingQueue is back at 3." src="charts/retained-light.svg">
+</picture>
 
 ## pool-burst
 
